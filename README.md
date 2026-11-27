@@ -119,7 +119,8 @@ Simply copy and paste the cluster name from the list and then hit **ENTER**.
 > [!IMPORTANT]
 > Tools → 6 lists **HCP clusters only**. For ROSA Classic see [Delete a ROSA Classic cluster](#delete-a-rosa-classic-cluster).
 
-<img width="466" height="401" alt="image" src="https://github.com/user-attachments/assets/92fd7488-8d68-403a-9842-deb2bddffec7" />
+<img width="465" height="417" alt="image" src="https://github.com/user-attachments/assets/7bd994ab-fa7d-4c5c-9e6c-570d926f736e" />
+
 
 
 The script then:
