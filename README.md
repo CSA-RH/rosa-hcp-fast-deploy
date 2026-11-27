@@ -1,11 +1,5 @@
 # rosa_hcp.sh — AWS ROSA with hosted control planes (HCP) fast deploy
 
-| | |
-|---|---|
-| **Script** | `rosa_hcp.sh` |
-| **Version** | **v1.29.0** (`SCRIPT_VERSION` at top of script) |
-| **Related docs** | [README-SNO-ROSA-VPC.md](README-SNO-ROSA-VPC.md) (menu **7**, SNO in existing ROSA VPC) · [README-HUB-Spoke.md](README-HUB-Spoke.md) (menu **6**, hub + N SNO LAB) |
-
 A long time ago in a galaxy far, far away from ... our Terraform provider, I decided to create a mechanism to automate the deployment of one or more **AWS ROSA with hosted control planes (HCP)** cluster including its associated VPC.
 
 This shell script is not intended to replace the [Red Hat official documentation](https://docs.redhat.com/en/documentation/red_hat_openshift_service_on_aws/4/html-single/install_clusters/index#rosa-hcp-sts-creating-a-cluster-quickly), but rather to practice installing your own test environments in such a short time: the entire process to install/delete a ROSA cluster and all its resources will take approximately 15 minutes. <br /> 
