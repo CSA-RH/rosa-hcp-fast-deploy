@@ -82,7 +82,7 @@ $ chmod +x rosa_hcp.sh
 ```
 $ ./rosa_hcp.sh 
 ```
-<img width="477" alt="image" src="https://github.com/user-attachments/assets/3e5386fc-bb3a-4a93-9baf-eaadedc0444e">
+<img width="466" height="401" alt="image" src="https://github.com/user-attachments/assets/81f888bb-e7e5-454a-973c-6b5db16d8494" />
 
 Menu options **1–6** ask you to enter or confirm your AWS access keys.<br /> 
 In the following example you can see the installation of a Public ROSA cluster, which corresponds to option "**1) Create Public ROSA (Single-AZ)**" (output shortened, IDs are examples):
@@ -119,7 +119,8 @@ Simply copy and paste the cluster name from the list and then hit **ENTER**.
 > [!IMPORTANT]
 > Tools → 6 lists **HCP clusters only**. For ROSA Classic see [Delete a ROSA Classic cluster](#delete-a-rosa-classic-cluster).
 
-<img width="747" alt="image" src="https://github.com/user-attachments/assets/dd8fbfcc-3208-4ddb-8a7f-349a9d5f9972">
+<img width="466" height="401" alt="image" src="https://github.com/user-attachments/assets/92fd7488-8d68-403a-9842-deb2bddffec7" />
+
 
 The script then:
 
