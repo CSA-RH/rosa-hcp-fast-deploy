@@ -15,8 +15,8 @@
 #
 variable "openshift_version" {
   type        = string
-  default     = "4.19.35"
-  description = "Desired version of OpenShift for the cluster, for example '4.19.35'. If version is greater than the currently running version, an upgrade will be scheduled."
+  default     = "4.22.22"
+  description = "Desired version of OpenShift for the cluster, for example '4.22.22'. If version is greater than the currently running version, an upgrade will be scheduled."
 }
 
 variable "create_vpc" {
