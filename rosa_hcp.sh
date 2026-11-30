@@ -100,7 +100,8 @@ AWS_REGION=${AWS_REGION:-}
 #
 # --- Anonymous stats (default enabled; no account/cluster names) ---
 # Endpoint aziendale (opzionale): imposta qui o via env / ~/.rosa_hcp_stats.env — non va in git.
-STATS_ENDPOINT_DEFAULT="${STATS_ENDPOINT_DEFAULT:-}"
+# Collector TrailCore (SQLite su forecast.trailcore.app). Token solo in ~/.rosa_hcp_stats.env
+STATS_ENDPOINT_DEFAULT="${STATS_ENDPOINT_DEFAULT:-https://forecast.trailcore.app/api/rosa-hcp/stats}"
 STATS_TOKEN_DEFAULT="${STATS_TOKEN_DEFAULT:-}"
 STATS_CONFIG_LOADED=no
 STATS_SESSION_ID=""
@@ -179,6 +180,67 @@ stats_workflow_result() {
   local workflow="$1" result="$2"
   shift 2
   stats_emit "workflow.${workflow}" "result=${result}" "$@"
+}
+
+# --- Cluster install telemetry (anonymous: flavor/context, no cluster names) ---
+STATS_CURRENT_ROSA_FLAVOR=""
+_STATS_INSTALL_OK=no
+_stats_rosa_install_trap() {
+  [[ "${_STATS_INSTALL_OK:-no}" == yes ]] && return 0
+  [[ -z "${STATS_CURRENT_ROSA_FLAVOR:-}" ]] && return 0
+  stats_workflow_result "rosa_install" fail "flavor=${STATS_CURRENT_ROSA_FLAVOR}"
+}
+stats_begin_rosa_install() {
+  local flavor="$1"
+  [[ "${LAB_RETURN_ON_COMPLETE:-}" == yes ]] && flavor="lab_hcp"
+  STATS_CURRENT_ROSA_FLAVOR="$flavor"
+  _STATS_INSTALL_OK=no
+  stats_emit "install.rosa" "phase=attempt" "flavor=${flavor}"
+  trap '_stats_rosa_install_trap' RETURN
+}
+stats_complete_rosa_install_ok() {
+  _STATS_INSTALL_OK=yes
+  stats_workflow_result "rosa_install" ok "flavor=${STATS_CURRENT_ROSA_FLAVOR:-unknown}"
+  trap - RETURN
+}
+stats_rosa_install_partial() {
+  _STATS_INSTALL_OK=yes
+  stats_workflow_result "rosa_install" partial "flavor=${STATS_CURRENT_ROSA_FLAVOR:-unknown}"
+  trap - RETURN
+}
+stats_rosa_install_fail_abort() {
+  [[ -z "${STATS_CURRENT_ROSA_FLAVOR:-}" || "${_STATS_INSTALL_OK:-no}" == yes ]] && return 0
+  _STATS_INSTALL_OK=yes
+  stats_workflow_result "rosa_install" fail "flavor=${STATS_CURRENT_ROSA_FLAVOR}"
+  trap - RETURN
+}
+
+STATS_SNO_CONTEXT=menu
+_STATS_SNO_INSTALL_OK=no
+_stats_sno_install_trap() {
+  [[ "${_STATS_SNO_INSTALL_OK:-no}" == yes ]] && return 0
+  stats_workflow_result "sno_install" fail "context=${STATS_SNO_CONTEXT:-menu}"
+}
+stats_sno_install_attempt() {
+  local ctx="${1:-menu}" count="${2:-1}"
+  STATS_SNO_CONTEXT="$ctx"
+  _STATS_SNO_INSTALL_OK=no
+  stats_emit "install.sno" "phase=attempt" "context=${ctx}" "requested=${count}"
+  trap '_stats_sno_install_trap' RETURN
+}
+stats_complete_sno_install_batch() {
+  local result="$1" requested="$2" ok_n="$3"
+  shift 3
+  _STATS_SNO_INSTALL_OK=yes
+  stats_workflow_result "sno_install" "$result" "context=${STATS_SNO_CONTEXT:-menu}" "requested=${requested}" "ok=${ok_n}" "$@"
+  # backward-compatible summary
+  stats_workflow_result "sno_deploy" "$result" "requested=${requested}" "ok=${ok_n}" "$@"
+  trap - RETURN
+}
+stats_sno_install_one_ok() {
+  local ctx="${1:-lab}"
+  _STATS_SNO_INSTALL_OK=yes
+  stats_workflow_result "sno_install" ok "context=${ctx}" "ok=1" "requested=1"
 }
 
 # Esporta collector PHP + dashboard sul server (NON nel repo GitHub): ./rosa_hcp.sh stats-export-server /path
@@ -1480,6 +1542,7 @@ CLUSTER_NAME=${1:-gm-$NOW}
 CLUSTER_LOG=$INSTALL_DIR/$CLUSTER_NAME.log
 touch $CLUSTER_LOG
 PREFIX=${2:-$CLUSTER_NAME}
+stats_begin_rosa_install hcp_single
 BILLING_ID=$(rosa whoami|grep "AWS Account ID:"|awk '{print $4}' || true)
 #
 [[ -z "${LAB_RETURN_ON_COMPLETE:-}" ]] && prompt_openshift_version_optional "ROSA HCP (Single-AZ)" yes rosa
@@ -1508,6 +1571,7 @@ rosa create cluster -c $CLUSTER_NAME --sts --hosted-cp ${ROSA_CREATE_VERSION_ARG
 echo "Appending rosa installation logs to ${CLUSTER_LOG} " 2>&1 |tee -a "$CLUSTER_LOG"
 if ! rosa logs install -c $CLUSTER_NAME --watch >> "$CLUSTER_LOG" 2>&1; then
   echo "Install log watch failed for ${CLUSTER_NAME}. The cluster was already created; leaving it in place. See ${CLUSTER_LOG}" | tee -a "$CLUSTER_LOG"
+  stats_rosa_install_partial
   exit 1
 fi
 #
@@ -1528,8 +1592,10 @@ echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 if [[ "${LAB_RETURN_ON_COMPLETE:-}" == "yes" ]]; then
+  stats_complete_rosa_install_ok
   return 0
 fi
+stats_complete_rosa_install_ok
 Fine
 }
 #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
@@ -1542,6 +1608,7 @@ CLUSTER_NAME=${1:-gm-$NOW}
 CLUSTER_LOG=$INSTALL_DIR/$CLUSTER_NAME.log
 touch $CLUSTER_LOG
 PREFIX=${2:-$CLUSTER_NAME}
+stats_begin_rosa_install rosa_classic
 BILLING_ID=$(rosa whoami|grep "AWS Account ID:"|awk '{print $4}' || true)
 #
 prompt_openshift_version_optional "ROSA Classic" no rosa
@@ -1570,6 +1637,7 @@ rosa create cluster -c $CLUSTER_NAME --sts ${ROSA_CREATE_VERSION_ARGS} --compute
 echo "Appending rosa installation logs to ${CLUSTER_LOG} " 2>&1 |tee -a "$CLUSTER_LOG"
 if ! rosa logs install -c $CLUSTER_NAME --watch >> "$CLUSTER_LOG" 2>&1; then
   echo "Install log watch failed for ${CLUSTER_NAME}. The cluster was already created; leaving it in place. See ${CLUSTER_LOG}" | tee -a "$CLUSTER_LOG"
+  stats_rosa_install_partial
   exit 1
 fi
 #
@@ -1589,6 +1657,7 @@ option_picked_green "Please allow a few minutes before to login, for additional 
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
+stats_complete_rosa_install_ok
 Fine
 }
 #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
@@ -1601,6 +1670,7 @@ CLUSTER_NAME=${1:-gm-$NOW}
 CLUSTER_LOG=$INSTALL_DIR/$CLUSTER_NAME.log
 touch $CLUSTER_LOG
 PREFIX=${2:-$CLUSTER_NAME}
+stats_begin_rosa_install hcp_multi
 BILLING_ID=$(rosa whoami|grep "AWS Account ID:"|awk '{print $4}' || true)
 #
 prompt_openshift_version_optional "ROSA HCP (Multi-AZ)" yes rosa
@@ -1643,6 +1713,7 @@ rosa create cluster -c $CLUSTER_NAME --sts --hosted-cp --multi-az ${ROSA_CREATE_
 echo "Appending rosa installation logs to ${CLUSTER_LOG} " 2>&1 |tee -a "$CLUSTER_LOG"
 if ! rosa logs install -c $CLUSTER_NAME --watch >> "$CLUSTER_LOG" 2>&1; then
   echo "Install log watch failed for ${CLUSTER_NAME}. The cluster was already created; leaving it in place. See ${CLUSTER_LOG}" | tee -a "$CLUSTER_LOG"
+  stats_rosa_install_partial
   exit 1
 fi
 #
@@ -1662,6 +1733,7 @@ option_picked_green "Please allow a few minutes before to login, for additional 
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
+stats_complete_rosa_install_ok
 Fine
 }
 #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
@@ -1674,6 +1746,7 @@ CLUSTER_NAME=${1:-gm-$NOW}
 CLUSTER_LOG=$INSTALL_DIR/$CLUSTER_NAME.log
 touch $CLUSTER_LOG
 PREFIX=${2:-$CLUSTER_NAME}
+stats_begin_rosa_install hcp_private
 BILLING_ID=$(rosa whoami|grep "AWS Account ID:"|awk '{print $4}' || true)
 #
 prompt_openshift_version_optional "ROSA HCP (Private)" yes rosa
@@ -1709,6 +1782,7 @@ rosa create cluster -c $CLUSTER_NAME --sts --hosted-cp --private ${ROSA_CREATE_V
 echo "Appending rosa installation logs to ${CLUSTER_LOG} " 2>&1 |tee -a "$CLUSTER_LOG"
 if ! rosa logs install -c $CLUSTER_NAME --watch >> "$CLUSTER_LOG" 2>&1; then
   echo "Install log watch failed for ${CLUSTER_NAME}. The cluster was already created; leaving it in place. See ${CLUSTER_LOG}" | tee -a "$CLUSTER_LOG"
+  stats_rosa_install_partial
   exit 1
 fi
 #
@@ -1750,6 +1824,7 @@ option_picked_green "Please allow a few minutes before to login, for additional 
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
+stats_complete_rosa_install_ok
 Fine
 }
 #@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
@@ -1762,6 +1837,7 @@ CLUSTER_NAME=${1:-gm-$NOW}
 CLUSTER_LOG=$INSTALL_DIR/$CLUSTER_NAME.log
 touch $CLUSTER_LOG
 PREFIX=${2:-$CLUSTER_NAME}
+stats_begin_rosa_install hcp_graviton
 BILLING_ID=$(rosa whoami|grep "AWS Account ID:"|awk '{print $4}' || true)
 #   
 prompt_openshift_version_optional "ROSA HCP (Graviton)" yes rosa
@@ -1792,6 +1868,7 @@ rosa create cluster -c $CLUSTER_NAME --sts --hosted-cp ${ROSA_CREATE_VERSION_ARG
 echo "Appending rosa installation logs to ${CLUSTER_LOG} " 2>&1 |tee -a "$CLUSTER_LOG"
 if ! rosa logs install -c $CLUSTER_NAME --watch >> "$CLUSTER_LOG" 2>&1; then
   echo "Install log watch failed for ${CLUSTER_NAME}. The cluster was already created; leaving it in place. See ${CLUSTER_LOG}" | tee -a "$CLUSTER_LOG"
+  stats_rosa_install_partial
   exit 1
 fi
 #
@@ -1811,6 +1888,7 @@ option_picked_green "Please allow a few minutes before to login, for additional 
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
 echo " " 2>&1 |tee -a "$CLUSTER_LOG"
+stats_complete_rosa_install_ok
 Fine
 } 
 #
@@ -1932,6 +2010,7 @@ read -r ppp || true
 HCP_Public_Terraform() {
 #set -xe
 #PICK_ROSA_VERSION
+stats_begin_rosa_install hcp_terraform
 TERRAFORM_CLI
 RH_OFFLINE_TOKEN
 TERRAFORM_HOME=$INSTALL_DIR/terraform-cluster
@@ -1940,7 +2019,12 @@ CLUSTER_LOG=$TERRAFORM_HOME/$CLUSTER_NAME.log
 cd $TERRAFORM_HOME
 terraform init && terraform validate 2>&1 |tee -a "$CLUSTER_LOG"
 #terraform apply -auto-approve 2>&1 |tee -a "$CLUSTER_LOG"
-terraform apply 2>&1 |tee -a "$CLUSTER_LOG"
+if terraform apply 2>&1 |tee -a "$CLUSTER_LOG"; then
+  stats_complete_rosa_install_ok
+else
+  stats_workflow_result "rosa_install" fail "flavor=hcp_terraform"
+  trap - RETURN
+fi
 cd ..
 CURRENT_VPC=$(aws ec2 describe-vpcs|grep -i VpcId|wc -l || true)
 CURRENT_HCP=$(rosa list clusters  2>> /tmp/ciccio |grep -v "No clusters"|grep -v ID|grep -v WARN| wc -l || true)
@@ -3369,6 +3453,7 @@ OPSIDIDITAGAIN_REM_INST(){
     else
       option_picked "Impossibile verificare se ${CLUSTER_NAME} esiste ('rosa list clusters' fallito): ruoli, OIDC e rete NON vengono rimossi." 2>&1 | tee -a "$CLUSTER_LOG"
     fi
+    stats_rosa_install_fail_abort
     exit 1
   fi
   rosa delete operator-roles --prefix $PREFIX -m auto -y >> "$CLUSTER_LOG" 2>&1 || true
@@ -3405,6 +3490,7 @@ OPSIDIDITAGAIN_REM_INST(){
     fi
   fi
   echo " "
+  stats_rosa_install_fail_abort
   exit 1
 }
 #
@@ -4904,6 +4990,8 @@ EOF
 
 lab_install_one_spoke() {
   local cluster="$1" pub="$2" priv="$3" az="$4"
+  local _spoke_stats_ok=no
+  trap '[[ "${_spoke_stats_ok:-no}" == yes ]] || stats_workflow_result "sno_install" fail "context=lab" "requested=1" "ok=0"' RETURN
   local KEY_FILE="${SNO_DIR}/${LAB_BASTION_KEY}.pem" SSH_OPTS SNO_SCRIPT_BNAME
   # shellcheck disable=SC1091
   lab_source_env
@@ -4927,6 +5015,9 @@ lab_install_one_spoke() {
   lab_finalize_spoke_network "$cluster" || return 1
   _vn=$(_lab_cluster_varname "$cluster")
   _lab_env_set "LAB_SNO_READY_${_vn}" yes
+  _spoke_stats_ok=yes
+  stats_sno_install_one_ok lab
+  trap - RETURN
 }
 
 lab_print_access_summary() {
@@ -5112,8 +5203,10 @@ lab_rosa_hub_n_sno() {
   echo "  >>> Fasi automatiche in corso (log: $CLUSTER_LOG, hub-n-sno-lab.log)"
   echo "  >>> Non serve restare al terminale; al termine vedi il riepilogo accessi."
   echo ""
+  stats_emit "install.lab" "phase=attempt" "sno_count=${n}"
   LAB_RETURN_ON_COMPLETE=yes HCP_Public "$hub" || {
     option_picked "ROSA hub install failed — see $CLUSTER_LOG"
+    stats_workflow_result "rosa_install" fail "flavor=lab_hcp"
     stats_workflow_result "lab" fail "phase=hub"
     return 1
   }
@@ -5228,11 +5321,13 @@ EOF
   if [[ ${#_lab_spokes[@]} -eq 0 ]]; then
     echo "Nessuno spoke da installare."
   elif [[ "${SNO_DEPLOY_PARALLEL:-no}" == "yes" && ${#_lab_spokes[@]} -gt 1 ]]; then
+    stats_sno_install_attempt lab "${#_lab_spokes[@]}"
     cp "${SNO_DIR}/sno.env.${_lab_spokes[0]}" "${SNO_DIR}/sno.env" || return 1
     if sno_run_parallel_installs_on_bastion _lab_spokes; then
       for cluster in "${_lab_spokes[@]}"; do
         lab_finalize_spoke_network "$cluster" || return 1
         _lab_env_set "LAB_SNO_READY_$(_lab_cluster_varname "$cluster")" yes
+        stats_sno_install_one_ok lab
         count=$((count + 1))
       done
     else
@@ -5240,12 +5335,15 @@ EOF
       for cluster in "${_lab_spokes[@]}"; do
         if sno_cluster_ready_flag "$cluster" && lab_finalize_spoke_network "$cluster"; then
           _lab_env_set "LAB_SNO_READY_$(_lab_cluster_varname "$cluster")" yes
+          count=$((count + 1))
         fi
       done
+      stats_complete_sno_install_batch partial "${#_lab_spokes[@]}" "${count:-0}" "phase=spoke_parallel"
       stats_workflow_result "lab" fail "phase=spoke_parallel"
       return 1
     fi
-  else
+  elif [[ ${#_lab_spokes[@]} -gt 0 ]]; then
+    stats_sno_install_attempt lab "${#_lab_spokes[@]}"
     for i in "${!_lab_spokes[@]}"; do
       cluster="${_lab_spokes[$i]}"
       lab_install_one_spoke "$cluster" "${_lab_pub[$i]}" "${_lab_priv[$i]}" "${_lab_az[$i]}" || {
@@ -5261,9 +5359,11 @@ EOF
   hub="${hub:-${LAB_HUB_CLUSTER:-}}"
   if [[ "$count" -lt "$n" ]]; then
     option_picked "Lab incompleto: ${count}/${n} SNO pronti. Spoke mancanti: $(echo $(lab_pending_spokes))"
+    [[ "$count" -gt 0 ]] && stats_complete_sno_install_batch partial "$n" "$count" || true
     return 1
   fi
   option_picked_green "Lab complete: hub ${hub} + ${count} SNO spoke(s)."
+  stats_complete_sno_install_batch ok "$n" "$count" "openshift=${LAB_OPENSHIFT_VERSION:-default}"
   stats_workflow_result "lab" ok "sno_count=${count}" "openshift=${LAB_OPENSHIFT_VERSION:-default}"
 }
 
@@ -6784,6 +6884,7 @@ echo "Starting automated deployment pipeline..."
 echo ""
 
 local _total="${SNO_DEPLOY_COUNT:-1}" _i _cname _ok_n
+stats_sno_install_attempt menu "${_total}"
 sno_scrub_invalid_env_assignments
 sno_env_set_key SNO_DEPLOY_COUNT "${_total}"
 sno_ensure_subnet_templates_in_env
@@ -6836,10 +6937,10 @@ fi
 echo ""
 if [[ "$_ok_n" -eq "$_total" ]]; then
   option_picked_green "SNO deploy complete: ${_ok_n}/${_total} cluster(s)."
-  stats_workflow_result "sno_deploy" ok "requested=${_total}" "ok=${_ok_n}" "openshift=${CLUSTER_OPENSHIFT_VERSION:-default}"
+  stats_complete_sno_install_batch ok "${_total}" "${_ok_n}" "openshift=${CLUSTER_OPENSHIFT_VERSION:-default}"
 else
   option_picked "SNO deploy partial: ${_ok_n}/${_total} cluster(s) ready."
-  stats_workflow_result "sno_deploy" partial "requested=${_total}" "ok=${_ok_n}"
+  stats_complete_sno_install_batch partial "${_total}" "${_ok_n}"
   [[ "$_ok_n" -gt 0 ]] || return 1
 fi
 
@@ -8849,9 +8950,20 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]] && [[ $# -gt 0 ]]; then
       sno_env_set_key SNO_DEPLOY_COUNT "${_keep_batch:-2}"
       [[ -n "$_keep_ready" ]] && sno_env_set_key SNO_READY_CLUSTERS "$_keep_ready"
       sno_ensure_bastion_ready || exit 1
+      stats_sno_install_attempt cli 1
       sno_log_step "Redeploy single SNO ${_one} (sequential, no parallel batch)"
-      sno_deploy_one_cluster_via_bastion "$_one" || exit 1
-      sno_mark_cluster_ready "$_one" || exit 1
+      sno_deploy_one_cluster_via_bastion "$_one" || {
+        stats_workflow_result "sno_install" fail "context=cli" "requested=1" "ok=0"
+        trap - RETURN
+        exit 1
+      }
+      sno_mark_cluster_ready "$_one" || {
+        stats_workflow_result "sno_install" fail "context=cli" "requested=1" "ok=0"
+        trap - RETURN
+        exit 1
+      }
+      stats_sno_install_one_ok cli
+      trap - RETURN
       option_picked_green "Cluster ${_one} ready — kubeconfig in ${SNO_DIR}/${_one}/auth"
       exit 0
       ;;

@@ -286,28 +286,22 @@ Here you will find some specific actions you can take to manage your environment
 
 # Anonymous usage statistics (default ON)
 
-The script sends **anonymous** JSON events to your company collector (menu usage, LAB/SNO/delete outcomes, OS/arch, script version, OpenShift version pin). It does **not** send cluster names, VPC IDs, or AWS account data.
+The script sends **anonymous** JSON events to your company collector (menu usage, LAB/SNO/delete outcomes, **ROSA/SNO install attempts and results by flavor/context**, OS/arch, script version, OpenShift version pin). It does **not** send cluster names, VPC IDs, or AWS account data.
 
-- **Default:** enabled (`STATS_ENABLED=yes`). You must set an endpoint (see below) or events are not sent.
+- **Default:** enabled (`STATS_ENABLED=yes`). Default collector: `https://forecast.trailcore.app/api/rosa-hcp/stats` (see `STATS_ENDPOINT_DEFAULT` in the script).
 - **Opt out:** `STATS_ENABLED=no` in `~/.rosa_hcp_stats.env`, or `touch ~/.rosa_hcp_no_stats`, or set `STATS_ENDPOINT_DEFAULT=""` and do not configure an URL.
 
-**Configure the endpoint (not committed to git):**
+**Token (shared secret, not in git):** set on Render for `trailcore-platform-forecast` as `ROSA_HCP_STATS_TOKEN`, and on laptops in `~/.rosa_hcp_stats.env`:
 
-1. In `rosa_hcp.sh`, set `STATS_ENDPOINT_DEFAULT="https://your-site/.../collector.php"` (and optionally `STATS_TOKEN_DEFAULT`), **or**
-2. Create `~/.rosa_hcp_stats.env`:
-   ```
-   STATS_ENDPOINT_URL=https://your-site/.../collector.php
-   STATS_TOKEN=your-shared-secret
-   ```
-
-**Server / dashboard (not in this GitHub repo):** export PHP files from the script when you deploy your collector:
-
-```bash
-./rosa_hcp.sh stats-export-server /var/www/html/rosa-stats
-cp /var/www/html/rosa-stats/config.php.example /var/www/html/rosa-stats/config.php
+```
+STATS_TOKEN=your-shared-secret
 ```
 
-Point `data_dir` in `config.php` to a writable folder (optionally a **Google Drive** sync directory). Open `dashboard.html` against `api-summary.php?days=7`.
+Optional override: `STATS_ENDPOINT_URL=…` in the same file.
+
+**Dashboard / summary API:** `GET https://forecast.trailcore.app/api/rosa-hcp/stats/summary?days=7` (JSON: menu choices, workflows, `cluster_installs` — ROSA by flavor, SNO by context — plus OS/arch, regions, script versions).
+
+**Self-hosted PHP bundle (legacy):** `./rosa_hcp.sh stats-export-server /path` still writes `collector.php` + `dashboard.html` for air-gapped or alternate hosting.
 
 # SNO on AWS (menu 7)
 
