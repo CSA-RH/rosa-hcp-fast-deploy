@@ -120,7 +120,8 @@ Simply copy and paste the cluster name from the list and then hit **ENTER**.
 > [!IMPORTANT]
 > Tools → 6 lists **HCP clusters only**. For ROSA Classic see [Delete a ROSA Classic cluster](#delete-a-rosa-classic-cluster).
 
-<img width="484" height="412" alt="image" src="https://github.com/user-attachments/assets/aac0bf87-93f8-4834-bc9b-cd733b1c093b" />
+<img width="469" height="419" alt="image" src="https://github.com/user-attachments/assets/0ea8748f-ecfd-484e-8e7e-5147ffb0462f" />
+
 
 
 The script then:
@@ -284,7 +285,8 @@ if you choose to deploy your ROSA cluster in North Virginia (us-east-1), then th
 From the main menu, click option #9 to access the " ROSA HCP TOOLS Menu ". <br />
 Here you will find some specific actions you can take to manage your environment:
 
-<img width="484" height="412" alt="image" src="https://github.com/user-attachments/assets/8fd16d6a-f509-41a6-b67f-2eccedb4686d" />
+<img width="469" height="419" alt="image" src="https://github.com/user-attachments/assets/32b500fa-dceb-4e66-a0f5-7c6679409a8b" />
+
 
 
 # Anonymous usage statistics (default ON)
