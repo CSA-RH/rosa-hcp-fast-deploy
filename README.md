@@ -82,7 +82,8 @@ $ chmod +x rosa_hcp.sh
 ```
 $ ./rosa_hcp.sh 
 ```
-<img width="477" alt="image" src="https://github.com/user-attachments/assets/3e5386fc-bb3a-4a93-9baf-eaadedc0444e">
+<img width="474" height="407" alt="image" src="https://github.com/user-attachments/assets/0506e7d9-5e16-4d17-a497-20727e9a96eb" />
+
 
 Menu options **1–6** ask you to enter or confirm your AWS access keys.<br /> 
 In the following example you can see the installation of a Public ROSA cluster, which corresponds to option "**1) Create Public ROSA (Single-AZ)**" (output shortened, IDs are examples):
@@ -119,7 +120,8 @@ Simply copy and paste the cluster name from the list and then hit **ENTER**.
 > [!IMPORTANT]
 > Tools → 6 lists **HCP clusters only**. For ROSA Classic see [Delete a ROSA Classic cluster](#delete-a-rosa-classic-cluster).
 
-<img width="747" alt="image" src="https://github.com/user-attachments/assets/dd8fbfcc-3208-4ddb-8a7f-349a9d5f9972">
+<img width="484" height="412" alt="image" src="https://github.com/user-attachments/assets/aac0bf87-93f8-4834-bc9b-cd733b1c093b" />
+
 
 The script then:
 
@@ -282,7 +284,8 @@ if you choose to deploy your ROSA cluster in North Virginia (us-east-1), then th
 From the main menu, click option #9 to access the " ROSA HCP TOOLS Menu ". <br />
 Here you will find some specific actions you can take to manage your environment:
 
-<img width="760" alt="image" src="https://github.com/user-attachments/assets/c049137d-5b6d-48b0-a429-76b2c408b872">
+<img width="484" height="412" alt="image" src="https://github.com/user-attachments/assets/8fd16d6a-f509-41a6-b67f-2eccedb4686d" />
+
 
 # Anonymous usage statistics (default ON)
 
