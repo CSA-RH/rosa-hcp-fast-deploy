@@ -1,11 +1,5 @@
 # rosa_hcp.sh — AWS ROSA with hosted control planes (HCP) fast deploy
 
-| | |
-|---|---|
-| **Script** | `rosa_hcp.sh` |
-| **Version** | **v1.29.0** (`SCRIPT_VERSION` at top of script) |
-| **Related docs** | [README-SNO-ROSA-VPC.md](README-SNO-ROSA-VPC.md) (menu **7**, SNO in existing ROSA VPC) · [README-HUB-Spoke.md](README-HUB-Spoke.md) (menu **6**, hub + N SNO LAB) |
-
 A long time ago in a galaxy far, far away from ... our Terraform provider, I decided to create a mechanism to automate the deployment of one or more **AWS ROSA with hosted control planes (HCP)** cluster including its associated VPC.
 
 This shell script is not intended to replace the [Red Hat official documentation](https://docs.redhat.com/en/documentation/red_hat_openshift_service_on_aws/4/html-single/install_clusters/index#rosa-hcp-sts-creating-a-cluster-quickly), but rather to practice installing your own test environments in such a short time: the entire process to install/delete a ROSA cluster and all its resources will take approximately 15 minutes. <br /> 
@@ -82,7 +76,7 @@ $ chmod +x rosa_hcp.sh
 ```
 $ ./rosa_hcp.sh 
 ```
-<img width="477" alt="image" src="https://github.com/user-attachments/assets/3e5386fc-bb3a-4a93-9baf-eaadedc0444e">
+<img width="466" height="401" alt="image" src="https://github.com/user-attachments/assets/81f888bb-e7e5-454a-973c-6b5db16d8494" />
 
 Menu options **1–6** ask you to enter or confirm your AWS access keys.<br /> 
 In the following example you can see the installation of a Public ROSA cluster, which corresponds to option "**1) Create Public ROSA (Single-AZ)**" (output shortened, IDs are examples):
@@ -112,6 +106,43 @@ Creating ROSA cluster
 
 The AWS CLI will now remember your inputs, no further action is required until the ROSA **HCP** cluster installation is complete.
 
+# SNO on AWS (menu 7)
+
+SNO needs a Red Hat `pull-secret.json` next to the script. Menu **7 → 2** creates the network (**1** new VPC, **2** existing VPC), **7 → 3** deploys through a bastion, **7 → 6** cleans up.
+
+To add **1–N SNO clusters** to an existing ROSA VPC without recreating ROSA, use the interactive menu only (`./rosa_hcp.sh` → **7** → network → deploy). Full step-by-step, including cleanup (same menu flow as the script): **[README-SNO-ROSA-VPC.md](README-SNO-ROSA-VPC.md)**.
+
+# Terraform
+It is possible to create/destroy a ROSA cluster by using a Terraform template configured with the default options. <br />
+The default ROSA version is the `openshift_version` variable in **terraform-cluster/variables.tf**; change it there if needed.<br />
+More information is available here: [Creating a default ROSA cluster using Terraform](https://docs.redhat.com/en/documentation/red_hat_openshift_service_on_aws/4/html-single/install_clusters/index#rosa-hcp-creating-a-cluster-quickly-terraform).<br />
+
+**Before you start**
+- Install `terraform` yourself: the automatic installation in the script does not work on most platforms.
+- Export your token and launch the script **from the folder that contains `terraform-cluster/`**:
+  ```bash
+  export RHCS_TOKEN="<your offline OCM token>"
+  ./rosa_hcp.sh
+  ```
+- The region comes from `variables.tf` (`aws_region`, default `us-east-2`), not from `aws configure`.
+
+**Create** — menu **8 → 1**. When the script asks for the token, **paste it again**: pressing Enter replaces `RHCS_TOKEN` with an empty value. `terraform apply` then asks for `create_vpc` and `private_cluster`, and for a final `yes`. Without `cluster_name` the cluster is named `tf-rosa-<random>`. With `create_vpc=false`, set `aws_subnet_ids` in `variables.tf` first.
+
+**Verify and access** — no admin user is created: `rosa list clusters`, then `rosa create admin --cluster=<name>`.
+
+**Delete** — menu **8 → 2**, with `RHCS_TOKEN` exported (the destroy does not ask for it). Give the **same answers** for `create_vpc` and `private_cluster`.
+
+> [!WARNING]
+> - The state is local (`terraform-cluster/terraform.tfstate`). **If you lose it you cannot destroy the cluster with Terraform.**
+> - If `apply` or `destroy` fails, the script exits; fix the error and run it again.
+> - **Delete EVERYTHING** also deletes clusters created with Terraform, leaving the state out of date.
+
+> [!NOTE]
+> All ROSA clusters created with Terraform must be destroyed using Terraform. 
+> Please use option "**8) Terraform Menu**" in such cases.
+
+<img width="464" alt="image" src="https://github.com/user-attachments/assets/eb564e24-d155-4f95-8194-bfc181991cb1">
+
 # Delete your cluster
 Once done, feel free to destroy your ROSA cluster by starting the same shell script, then choose option "**9)  TOOLS Menu**", then select option "**6)  Delete a specific ROSA cluster**". 
 Simply copy and paste the cluster name from the list and then hit **ENTER**.
@@ -119,7 +150,9 @@ Simply copy and paste the cluster name from the list and then hit **ENTER**.
 > [!IMPORTANT]
 > Tools → 6 lists **HCP clusters only**. For ROSA Classic see [Delete a ROSA Classic cluster](#delete-a-rosa-classic-cluster).
 
-<img width="747" alt="image" src="https://github.com/user-attachments/assets/dd8fbfcc-3208-4ddb-8a7f-349a9d5f9972">
+<img width="465" height="417" alt="image" src="https://github.com/user-attachments/assets/7bd994ab-fa7d-4c5c-9e6c-570d926f736e" />
+
+
 
 The script then:
 
@@ -157,37 +190,6 @@ When you delete a cluster that shares its VPC, the script only removes the subne
 To remove leftovers: `rosa delete operator-roles --prefix <name> -m auto`, `rosa delete account-roles --prefix <name> -m auto`, then **Tools → 7** for the VPC.
 
 If reusing an existing VPC fails (for example the new subnets cannot be created), the script goes on and **creates a new VPC**.
-
-# Terraform
-It is possible to create/destroy a ROSA cluster by using a Terraform template configured with the default options. <br />
-The default ROSA version is the `openshift_version` variable in **terraform-cluster/variables.tf**; change it there if needed.<br />
-More information is available here: [Creating a default ROSA cluster using Terraform](https://docs.redhat.com/en/documentation/red_hat_openshift_service_on_aws/4/html-single/install_clusters/index#rosa-hcp-creating-a-cluster-quickly-terraform).<br />
-
-**Before you start**
-- Install `terraform` yourself: the automatic installation in the script does not work on most platforms.
-- Export your token and launch the script **from the folder that contains `terraform-cluster/`**:
-  ```bash
-  export RHCS_TOKEN="<your offline OCM token>"
-  ./rosa_hcp.sh
-  ```
-- The region comes from `variables.tf` (`aws_region`, default `us-east-2`), not from `aws configure`.
-
-**Create** — menu **8 → 1**. When the script asks for the token, **paste it again**: pressing Enter replaces `RHCS_TOKEN` with an empty value. `terraform apply` then asks for `create_vpc` and `private_cluster`, and for a final `yes`. Without `cluster_name` the cluster is named `tf-rosa-<random>`. With `create_vpc=false`, set `aws_subnet_ids` in `variables.tf` first.
-
-**Verify and access** — no admin user is created: `rosa list clusters`, then `rosa create admin --cluster=<name>`.
-
-**Delete** — menu **8 → 2**, with `RHCS_TOKEN` exported (the destroy does not ask for it). Give the **same answers** for `create_vpc` and `private_cluster`.
-
-> [!WARNING]
-> - The state is local (`terraform-cluster/terraform.tfstate`). **If you lose it you cannot destroy the cluster with Terraform.**
-> - If `apply` or `destroy` fails, the script exits; fix the error and run it again.
-> - **Delete EVERYTHING** also deletes clusters created with Terraform, leaving the state out of date.
-
-> [!NOTE]
-> All ROSA clusters created with Terraform must be destroyed using Terraform. 
-> Please use option "**8) Terraform Menu**" in such cases.
-
-<img width="464" alt="image" src="https://github.com/user-attachments/assets/eb564e24-d155-4f95-8194-bfc181991cb1">
 
 #### Log File 
 During the implementation phase a LOG file named `<cluster>.log` is created **in the folder you launch the script from** (SNO and LAB files are stored next to the script), so you can follow all the intermediate steps. When a cluster is deleted its log is moved to `/tmp`.<br />
@@ -282,7 +284,8 @@ if you choose to deploy your ROSA cluster in North Virginia (us-east-1), then th
 From the main menu, click option #9 to access the " ROSA HCP TOOLS Menu ". <br />
 Here you will find some specific actions you can take to manage your environment:
 
-<img width="760" alt="image" src="https://github.com/user-attachments/assets/c049137d-5b6d-48b0-a429-76b2c408b872">
+<img width="456" height="300" alt="image" src="https://github.com/user-attachments/assets/5d6aa208-6c97-43b8-82e1-7608580da9b4" />
+
 
 # Anonymous usage statistics (default ON)
 
@@ -303,11 +306,5 @@ Optional override: `STATS_ENDPOINT_URL=…` in the same file.
 
 **Self-hosted PHP bundle (legacy):** `./rosa_hcp.sh stats-export-server /path` still writes `collector.php` + `dashboard.html` for air-gapped or alternate hosting.
 
-# SNO on AWS (menu 7)
-
-SNO needs a Red Hat `pull-secret.json` next to the script. Menu **7 → 2** creates the network (**1** new VPC, **2** existing VPC), **7 → 3** deploys through a bastion, **7 → 6** cleans up.
-
-To add **1–N SNO clusters** to an existing ROSA VPC without recreating ROSA, use the interactive menu only (`./rosa_hcp.sh` → **7** → network → deploy). Full step-by-step, including cleanup (same menu flow as the script): **[README-SNO-ROSA-VPC.md](README-SNO-ROSA-VPC.md)**.
-
 # Wrap up
-This script will make use of specific commands, options, and variables to successfully install your cluster(s) for you in a few minutes but **feel free to make changes to suit your needs**.
+This script will make use of specific commands, options, and variables to successfully install your cluster(s) for you in a few minutes, **feel free to make changes to suit your needs**.
