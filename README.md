@@ -1,4 +1,4 @@
-# rosa_hcp.sh — AWS ROSA with hosted control planes (HCP) fast deploy
+# AWS ROSA with hosted control planes (HCP) fast deploy
 
 | | |
 |---|---|
